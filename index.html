@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador: Tabla y Curva de Demanda</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2b6cb0;
+            --primary-hover: #2c5282;
+            --bg: #f7fafc;
+            --card-bg: #ffffff;
+            --text: #2d3748;
+            --border: #e2e8f0;
+            --secondary: #4a5568;
+            --secondary-hover: #2d3748;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 10px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        header h1 {
+            color: var(--primary);
+            margin: 0 0 2px 0;
+            font-size: 1.6rem;
+        }
+
+        header p {
+            margin: 0;
+            font-size: 0.9rem;
+            color: #4a5568;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        @media (min-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr 1.8fr;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            font-size: 1.2rem;
+            color: var(--primary);
+        }
+
+        .equation-box {
+            background-color: #ebf8ff;
+            border-left: 4px solid var(--primary);
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 0 6px 6px 0;
+            font-size: 1rem;
+            font-weight: bold;
+            color: var(--primary-hover);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+
+        th, td {
+            padding: 6px;
+            border: 1px solid var(--border);
+            text-align: center;
+            font-size: 0.9rem;
+        }
+
+        th {
+            background-color: #edf2f7;
+        }
+
+        input[type="number"] {
+            width: 70px;
+            padding: 4px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.85rem;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        .btn-secondary {
+            background-color: var(--secondary);
+        }
+        .btn-secondary:hover {
+            background-color: var(--secondary-hover);
+        }
+
+        .btn-danger {
+            background-color: #e53e3e;
+            padding: 4px 8px;
+        }
+        .btn-danger:hover {
+            background-color: #9b2c2c;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-start;
+        }
+
+        .canvas-container {
+            position: relative;
+            height: 320px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Laboratorio de Microeconomía: Tabla y Curva de Demanda</h1>
+        <p>Modifica los valores de la tabla. El Precio (P) se reflejará en el eje Y y la Cantidad (Q) en el eje X.</p>
+    </header>
+
+    <div class="grid">
+        <div class="card">
+            <h2>Tabla de Datos</h2>
+            <table id="tabla-demanda">
+                <thead>
+                    <tr>
+                        <th>Precio (P)</th>
+                        <th>Cantidad (Q)</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-cuerpo">
+                    </tbody>
+            </table>
+
+            <div class="actions">
+                <button onclick="agregarFila()">+ Añadir Punto</button>
+                <button class="btn-secondary" onclick="reiniciarValores()">Reiniciar Valores</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Visualización Gráfica</h2>
+            <div class="equation-box" id="ecuacion-texto">
+                Ecuación de la demanda: Estimando...
+            </div>
+            <div class="canvas-container">
+                <canvas id="graficaDemanda"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let chart;
+    
+    // Matriz con los valores iniciales por defecto (Modelo pedagógico estándar)
+    const valoresIniciales = [
+        { p: 100, q: 10 },
+        { p: 80,  q: 25 },
+        { p: 60,  q: 40 },
+        { p: 40,  q: 55 },
+        { p: 20,  q: 70 }
+    ];
+
+    window.onload = function() {
+        inicializarGrafica();
+        reiniciarValores(); // Carga los valores iniciales por primera vez
+    };
+
+    function inicializarGrafica() {
+        const ctx = document.getElementById('graficaDemanda').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    {
+                        label: 'Puntos de Demanda',
+                        data: [],
+                        backgroundColor: '#e53e3e',
+                        borderColor: '#e53e3e',
+                        pointRadius: 5,
+                        pointHoverRadius: 7
+                    },
+                    {
+                        label: 'Línea de Ajuste',
+                        data: [],
+                        type: 'line',
+                        fill: false,
+                        borderColor: '#2b6cb0',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        borderDash: [5, 5]
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: {
+                            display: true,
+                            text: 'Cantidad Demandada (Q)',
+                            font: { size: 12, weight: 'bold' }
+                        },
+                        min: 0
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Precio (P)',
+                            font: { size: 12, weight: 'bold' }
+                        },
+                        min: 0
+                    }
+                }
+            }
+        });
+    }
+
+    function cargarFilasDesdeArray(datos) {
+        const tbody = document.getElementById('tabla-cuerpo');
+        tbody.innerHTML = ''; // Limpiar lo que exista
+
+        datos.forEach(item => {
+            const nuevaFila = document.createElement('tr');
+            nuevaFila.innerHTML = `
+                <td><input type="number" class="input-p" value="${item.p}" oninput="actualizarSimulacion()"></td>
+                <td><input type="number" class="input-q" value="${item.q}" oninput="actualizarSimulacion()"></td>
+                <td><button class="btn-danger" onclick="eliminarFila(this)">X</button></td>
+            `;
+            tbody.appendChild(nuevaFila);
+        });
+    }
+
+    function reiniciarValores() {
+        cargarFilasDesdeArray(valoresIniciales);
+        actualizarSimulacion();
+    }
+
+    function obtenerDatosDeTabla() {
+        const filas = document.querySelectorAll('#tabla-demanda tbody tr');
+        let puntos = [];
+
+        filas.forEach(fila => {
+            const p = parseFloat(fila.querySelector('.input-p').value);
+            const q = parseFloat(fila.querySelector('.input-q').value);
+            
+            if (!isNaN(q) && !isNaN(p)) {
+                // X = Cantidad (Q), Y = Precio (P)
+                puntos.push({ x: q, y: p });
+            }
+        });
+
+        return puntos.sort((a, b) => a.x - b.x);
+    }
+
+    function calcularRegresionLineal(puntos) {
+        if (puntos.length < 2) return null;
+
+        let n = puntos.length;
+        let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+
+        puntos.forEach(p => {
+            sumX += p.x;
+            sumY += p.y;
+            sumXY += (p.x * p.y);
+            sumX2 += (p.x * p.x);
+        });
+
+        let pendiente = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+        let intercepto = (sumY - pendiente * sumX) / n;
+
+        return { pendiente, intercepto };
+    }
+
+    function actualizarSimulacion() {
+        const puntos = obtenerDatosDeTabla();
+        chart.data.datasets[0].data = puntos;
+
+        const regresion = calcularRegresionLineal(puntos);
+        const ecuacionTexto = document.getElementById('ecuacion-texto');
+
+        if (regresion && !isNaN(regresion.pendiente)) {
+            const { pendiente, intercepto } = regresion;
+            const signo = pendiente >= 0 ? '+' : '-';
+            const mAbs = Math.abs(pendiente).toFixed(2);
+            const bFormateado = intercepto.toFixed(2);
+            
+            ecuacionTexto.innerHTML = `Ecuación de la Demanda: P = ${bFormateado} ${signo} ${mAbs}Q`;
+
+            if (puntos.length > 0) {
+                const minX = 0;
+                const maxX = Math.max(...puntos.map(p => p.x)) * 1.15;
+
+                chart.data.datasets[1].data = [
+                    { x: minX, y: pendiente * minX + intercepto },
+                    { x: maxX, y: pendiente * maxX + intercepto }
+                ];
+            }
+        } else {
+            ecuacionTexto.innerHTML = "Ecuación de la Demanda: Se necesitan al menos 2 puntos válidos.";
+            chart.data.datasets[1].data = [];
+        }
+
+        if (puntos.length > 0) {
+            const maxQ = Math.max(...puntos.map(p => p.x));
+            const maxP = Math.max(...puntos.map(p => p.y));
+            chart.options.scales.x.max = Math.ceil(maxQ * 1.12 / 10) * 10;
+            chart.options.scales.y.max = Math.ceil(maxP * 1.12 / 10) * 10;
+        }
+
+        chart.update();
+    }
+
+    function agregarFila() {
+        const tbody = document.getElementById('tabla-cuerpo');
+        const nuevaFila = document.createElement('tr');
+        
+        nuevaFila.innerHTML = `
+            <td><input type="number" class="input-p" value="0" oninput="actualizarSimulacion()"></td>
+            <td><input type="number" class="input-q" value="0" oninput="actualizarSimulacion()"></td>
+            <td><button class="btn-danger" onclick="eliminarFila(this)">X</button></td>
+        `;
+        
+        tbody.appendChild(nuevaFila);
+        actualizarSimulacion();
+    }
+
+    function eliminarFila(boton) {
+        const fila = boton.parentNode.parentNode;
+        fila.parentNode.removeChild(fila);
+        actualizarSimulacion();
+    }
+</script>
+
+</body>
+</html>
